@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#155e75" />
+  <title>LinguaLoop · 英语学习</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="bg-slate-50 text-slate-800">
+  <div id="app" class="mx-auto min-h-screen max-w-2xl pb-24">
+    <header class="px-5 pt-7 pb-5 flex items-center justify-between">
+      <div><p class="brand">LINGUA<span>LOOP</span></p><h1 class="text-2xl font-bold tracking-tight">把资料练成能力</h1></div>
+      <div class="streak"><span>🔥</span><b id="streak-count">0</b><small>天</small></div>
+    </header>
+
+    <main class="px-5">
+      <section id="view-home" class="view active">
+        <div class="hero-card"><p class="eyebrow">今日学习</p><h2 id="hero-title">导入你的第一份资料</h2><p id="hero-copy">单词表、课文或语法笔记都可以。所有资料只保存在本机。</p><button class="primary-btn mt-5" data-nav="import">开始导入 <span>→</span></button></div>
+        <div class="grid grid-cols-3 gap-3 mt-5">
+          <div class="metric"><strong id="stat-words">0</strong><span>词库</span></div><div class="metric"><strong id="stat-mastered">0</strong><span>已掌握</span></div><div class="metric"><strong id="stat-accuracy">—</strong><span>正确率</span></div>
+        </div>
+        <div class="today-plan"><div><p class="eyebrow text-cyan-700">今日计划</p><b id="today-plan-count">还没有安排任务</b><small id="today-plan-detail">前往计划页添加学习任务</small></div><button data-nav="plan" aria-label="打开学习计划">›</button></div>
+        <div class="section-title"><h3>选择训练</h3><span id="review-note"></span></div>
+        <div class="space-y-3">
+          <button class="mode-card" data-start="flash"><span class="mode-icon cyan">▣</span><span><b>单词闪卡</b><small>看词义、读原句、标记掌握</small></span><i>›</i></button>
+          <button class="mode-card" data-start="spelling"><span class="mode-icon amber">✎</span><span><b>拼写填空</b><small>在原句中补全单词</small></span><i>›</i></button>
+          <button class="mode-card" data-start="meaning"><span class="mode-icon violet">◎</span><span><b>词义配对</b><small>从资料中的释义中选择</small></span><i>›</i></button>
+          <button class="mode-card" data-start="grammar"><span class="mode-icon rose">⌁</span><span><b>语法训练</b><small>从句、改错与形式辨析</small></span><i>›</i></button>
+        </div>
+      </section>
+
+      <section id="view-import" class="view">
+        <button class="back" data-nav="home">← 返回</button><h2 class="page-title">导入学习资料</h2><p class="muted">支持单词表、Markdown、课文和语法笔记。释义可写为 <code>word: 中文释义</code>。</p>
+        <textarea id="source-input" class="source-input" placeholder="例：\nachieve: 实现，达到\nThe student who studies every day will achieve better results.\nI have been learning English for three years."></textarea>
+        <div class="flex gap-3 mt-3"><button id="sample-btn" class="secondary-btn flex-1">填入示例</button><button id="import-btn" class="primary-btn flex-1">解析并保存</button></div>
+        <div id="import-result" class="feedback hidden"></div>
+        <div class="privacy-note">🔒 资料、进度和错题仅储存在此设备的浏览器中。</div>
+      </section>
+
+      <section id="view-practice" class="view">
+        <div class="practice-top"><button class="back" data-nav="home">← 退出</button><span id="practice-type" class="pill"></span></div>
+        <div class="progress-rail"><span id="practice-progress"></span></div>
+        <div id="practice-card" class="practice-card"></div>
+        <div id="practice-actions" class="mt-5"></div>
+      </section>
+
+      <section id="view-progress" class="view">
+        <h2 class="page-title">学习进度</h2><p class="muted">你的掌握情况与待复习内容</p>
+        <div class="progress-panel"><div class="flex justify-between items-end"><span>单词掌握进度</span><b id="mastery-text">0 / 0</b></div><div class="progress-rail mt-3"><span id="mastery-bar"></span></div></div>
+        <div class="grid grid-cols-2 gap-3 mt-4"><div class="metric wide"><strong id="grammar-rate">—</strong><span>语法正确率</span></div><div class="metric wide"><strong id="wrong-count">0</strong><span>错题待复习</span></div></div>
+        <div class="section-title"><h3>薄弱点复习</h3><button id="review-btn" class="text-cyan-700 text-sm font-semibold">开始复习</button></div>
+        <div id="wrong-list" class="wrong-list"></div>
+        <button id="clear-data-btn" class="danger-btn mt-7">清除本机学习数据</button>
+      </section>
+
+      <section id="view-plan" class="view">
+        <h2 class="page-title">学习计划</h2><p class="muted">按日期安排任务，完成后轻点勾选。计划仅保存在这台设备。</p>
+        <div class="plan-date-row"><button id="plan-prev" class="date-shift" aria-label="前一天">‹</button><label><span>查看日期</span><input id="plan-date" type="date" /></label><button id="plan-next" class="date-shift" aria-label="后一天">›</button></div>
+        <div id="plan-summary" class="plan-summary"></div>
+        <div id="plan-list" class="plan-list"></div>
+        <form id="plan-form" class="plan-form"><label for="plan-task">添加当天任务</label><div><input id="plan-task" maxlength="120" placeholder="例如：完成 Unit 3 单词闪卡" required /><button type="submit">添加</button></div></form>
+      </section>
+    </main>
+    <nav class="bottom-nav"><button data-nav="home" class="nav-link active"><span>⌂</span>学习</button><button data-nav="plan" class="nav-link"><span>✓</span>计划</button><button data-nav="import" class="nav-link"><span>＋</span>资料</button><button data-nav="progress" class="nav-link"><span>◔</span>进度</button></nav>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="storage.js"></script><script src="parser.js"></script><script src="generator.js"></script><script src="plan-data.js"></script><script src="vocab-data.js"></script><script src="app.js"></script>
+</body>
+</html>
