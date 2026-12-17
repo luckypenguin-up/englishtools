@@ -2,7 +2,7 @@ const Store = (() => {
   const KEY = 'lingualoop-v1';
   const initial = () => ({ material: '', words: [], grammar: [], mastered: [], attempts: [], wrong: [], plans: [], lastStudy: '', streak: 0 });
   const read = () => { try { return { ...initial(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return initial(); } };
-  const write = data => localStorage.setItem(KEY, JSON.stringify(data));
+  const write = (data, options = {}) => { localStorage.setItem(KEY, JSON.stringify(data)); if (!options.silent) window.dispatchEvent(new CustomEvent('store-change')); };
   const saveMaterial = data => { const old = read(); write({ ...old, ...data, mastered: [], attempts: [], wrong: [] }); };
   const studyToday = () => { const d = read(), today = new Date().toDateString(); if (d.lastStudy !== today) { const yesterday = new Date(Date.now() - 864e5).toDateString(); d.streak = d.lastStudy === yesterday ? d.streak + 1 : 1; d.lastStudy = today; write(d); } };
   const markMastered = word => { const d = read(); if (!d.mastered.includes(word)) d.mastered.push(word); write(d); };

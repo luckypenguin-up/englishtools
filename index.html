@@ -12,7 +12,7 @@
 <body class="bg-slate-50 text-slate-800">
   <div id="app" class="mx-auto min-h-screen max-w-2xl pb-24">
     <header class="px-5 pt-7 pb-5 flex items-center justify-between">
-      <div><p class="brand">LINGUA<span>LOOP</span></p><h1 class="text-2xl font-bold tracking-tight">把资料练成能力</h1></div>
+      <div><p class="brand">LINGUA<span>LOOP</span></p><h1 class="text-2xl font-bold tracking-tight">把资料练成能力</h1></div><button id="account-btn" class="account-btn">登录同步</button>
       <div class="streak"><span>🔥</span><b id="streak-count">0</b><small>天</small></div>
     </header>
 
@@ -67,6 +67,6 @@
     <nav class="bottom-nav"><button data-nav="home" class="nav-link active"><span>⌂</span>学习</button><button data-nav="plan" class="nav-link"><span>✓</span>计划</button><button data-nav="import" class="nav-link"><span>＋</span>资料</button><button data-nav="progress" class="nav-link"><span>◔</span>进度</button></nav>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="storage.js"></script><script src="parser.js"></script><script src="generator.js"></script><script src="plan-data.js"></script><script src="vocab-data.js"></script><script src="app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="storage.js"></script><script src="cloud.js"></script><script src="parser.js"></script><script src="generator.js"></script><script src="plan-data.js"></script><script src="vocab-data.js"></script><script src="app.js"></script>
 </body>
 </html>
