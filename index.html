@@ -67,6 +67,7 @@
         <h2 class="page-title">学习计划</h2><p class="muted">按日期安排任务，完成后轻点勾选。计划仅保存在这台设备。</p>
         <div class="plan-date-row"><button id="plan-prev" class="date-shift" aria-label="前一天">‹</button><label><span>查看日期</span><input id="plan-date" type="date" /></label><button id="plan-next" class="date-shift" aria-label="后一天">›</button></div>
         <div id="plan-summary" class="plan-summary"></div>
+        <div id="speaking-study" class="speaking-study hidden"></div>
         <div id="plan-list" class="plan-list"></div><div id="category-material-panel" class="category-material-panel"></div>
         <form id="plan-form" class="plan-form"><label for="plan-task">添加当天任务</label><div><input id="plan-task" maxlength="120" placeholder="例如：完成 Unit 3 单词闪卡" required /><button type="submit">添加</button></div></form>
       </section>
@@ -74,6 +75,6 @@
     <nav class="bottom-nav"><button data-nav="home" class="nav-link active"><span>⌂</span>学习</button><button data-nav="plan" class="nav-link"><span>✓</span>计划</button><button data-nav="import" class="nav-link"><span>＋</span>资料</button><button data-nav="progress" class="nav-link"><span>◔</span>进度</button></nav>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script><script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script><script src="storage.js"></script><script src="cloud.js"></script><script src="parser.js"></script><script src="generator.js"></script><script src="plan-data.js"></script><script src="vocab-data.js"></script><script src="app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script><script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script><script src="storage.js"></script><script src="cloud.js"></script><script src="parser.js"></script><script src="generator.js"></script><script src="plan-data.js"></script><script src="vocab-data.js"></script><script src="speaking.js"></script><script src="app.js"></script>
 </body>
 </html>

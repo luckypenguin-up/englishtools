@@ -11,9 +11,10 @@ const Store = (() => {
   const addPlan = (date, task) => { const d = read(); d.plans.unshift({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, date, time: '', task, done: false, createdAt: Date.now() }); write(d); };
   const importPlans = plans => { const d = read(); const known = new Set(d.plans.map(x => x.id)); const fresh = plans.filter(x => !known.has(x.id)); d.plans.push(...fresh); write(d); return fresh.length; };
   const saveCategoryMaterial = (category, material) => { const d = read(); d.trainingMaterials = d.trainingMaterials || {}; d.trainingMaterials[category] = [...(d.trainingMaterials[category] || []).filter(x => x.name !== material.name), material]; write(d); };
+  const saveSpeakingAudio = (topic, kind, dataUrl) => { const d = read(); d.speakingAudio = d.speakingAudio || {}; d.speakingAudio[topic] = { ...(d.speakingAudio[topic] || {}), [kind]: dataUrl }; write(d); };
   const togglePlan = id => { const d = read(); const plan = d.plans.find(x => x.id === id); if (plan) { plan.done = !plan.done; plan.doneAt = plan.done ? Date.now() : null; write(d); } };
   const removePlan = id => { const d = read(); d.plans = d.plans.filter(x => x.id !== id); write(d); };
   const seedPlans = plans => { const d = read(); if (d.planSeeded) return; const known = new Set(d.plans.map(x => x.id)); d.plans.push(...plans.filter(x => !known.has(x.id))); d.planSeeded = true; write(d); };
   const upsertPlan = plan => { const d = read(); const existing = d.plans.find(x => x.id === plan.id); if (existing) Object.assign(existing, { ...plan, done: existing.done, doneAt: existing.doneAt }); else d.plans.push(plan); write(d); };
-  return { read, write, saveMaterial, studyToday, markMastered, importWords, record, addPlan, importPlans, saveCategoryMaterial, togglePlan, removePlan, seedPlans, upsertPlan, clear: () => localStorage.removeItem(KEY) };
+  return { read, write, saveMaterial, studyToday, markMastered, importWords, record, addPlan, importPlans, saveCategoryMaterial, saveSpeakingAudio, togglePlan, removePlan, seedPlans, upsertPlan, clear: () => localStorage.removeItem(KEY) };
 })();
