@@ -18,7 +18,7 @@
 
     <main class="px-5">
       <section id="view-home" class="view active">
-        <div class="hero-card"><p class="eyebrow">今日学习</p><h2 id="hero-title">导入你的第一份资料</h2><p id="hero-copy">单词表、课文或语法笔记都可以。所有资料只保存在本机。</p><button class="primary-btn mt-5" data-nav="import">开始导入 <span>→</span></button></div>
+        <div class="hero-card"><p class="eyebrow">今日学习</p><h2 id="hero-title">导入你的第一份资料</h2><p id="hero-copy">Excel 安排每日任务，Word 提供语料；登录后资料会同步到其他设备。</p><button class="primary-btn mt-5" data-nav="import">开始导入 <span>→</span></button></div>
         <div class="grid grid-cols-3 gap-3 mt-5">
           <div class="metric"><strong id="stat-words">0</strong><span>词库</span></div><div class="metric"><strong id="stat-mastered">0</strong><span>已掌握</span></div><div class="metric"><strong id="stat-accuracy">—</strong><span>正确率</span></div>
         </div>
@@ -40,10 +40,10 @@
 
       <section id="view-import" class="view">
         <button class="back" data-nav="home">← 返回</button><h2 class="page-title">导入学习资料</h2><p class="muted">支持单词表、Markdown、课文和语法笔记。释义可写为 <code>word: 中文释义</code>。</p>
-        <div class="file-import"><label for="file-input">上传资料文件</label><input id="file-input" type="file" accept=".xlsx,.xls,.docx,.txt,.md" /><small id="file-status">支持 Excel、Word、TXT 和 Markdown，文件在浏览器本地解析。</small></div><textarea id="source-input" class="source-input" placeholder="例：\nachieve: 实现，达到\nThe student who studies every day will achieve better results.\nI have been learning English for three years."></textarea>
+        <div class="file-import"><label for="file-input">上传资料文件</label><input id="file-input" type="file" accept=".xlsx,.xls,.docx,.txt,.md,.mp3,.wav,.m4a" /><small id="file-status">Excel 任务表会按日期更新；Word 会加入统一语料库。登录后原文件和索引会同步到云端。</small></div><textarea id="source-input" class="source-input" placeholder="例：\nachieve: 实现，达到\nThe student who studies every day will achieve better results.\nI have been learning English for three years."></textarea>
         <div class="flex gap-3 mt-3"><button id="sample-btn" class="secondary-btn flex-1">填入示例</button><button id="import-btn" class="primary-btn flex-1">解析并保存</button></div>
         <div id="import-result" class="feedback hidden"></div>
-        <div class="privacy-note">🔒 资料、进度和错题仅储存在此设备的浏览器中。</div>
+        <div class="privacy-note">登录后，资料、版本、进度和关联会同步到 Supabase；离线时继续保存在本机。</div>
       </section>
 
       <section id="view-practice" class="view">
@@ -63,17 +63,18 @@
       </section>
 
       <section id="view-plan" class="view">
-        <h2 class="page-title">学习计划</h2><p class="muted">按日期安排任务，完成后轻点勾选。计划仅保存在这台设备。</p>
+        <h2 class="page-title">学习计划</h2><p class="muted">Excel 任务按日期更新，进度与语料关联会随账号同步。</p>
         <div class="plan-date-row"><button id="plan-prev" class="date-shift" aria-label="前一天">‹</button><label><span>查看日期</span><input id="plan-date" type="date" /></label><button id="plan-next" class="date-shift" aria-label="后一天">›</button></div>
         <div id="plan-summary" class="plan-summary"></div>
         <div id="speaking-study" class="speaking-study hidden"></div>
         <div id="plan-list" class="plan-list"></div><div id="category-material-panel" class="category-material-panel"></div>
+        <details class="association-shell"><summary>任务与语料关联</summary><div id="association-manager"></div></details>
         <form id="plan-form" class="plan-form"><label for="plan-task">添加当天任务</label><div><input id="plan-task" maxlength="120" placeholder="例如：完成 Unit 3 单词闪卡" required /><button type="submit">添加</button></div></form>
       </section>
     </main>
     <nav class="bottom-nav"><button data-nav="home" class="nav-link active"><span>⌂</span>学习</button><button data-nav="plan" class="nav-link"><span>✓</span>计划</button><button data-nav="import" class="nav-link"><span>＋</span>资料</button><button data-nav="progress" class="nav-link"><span>◔</span>进度</button></nav>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script><script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script><script src="storage.js"></script><script src="cloud.js"></script><script src="parser.js"></script><script src="generator.js"></script><script src="plan-data.js"></script><script src="vocab-data.js"></script><script src="speaking.js"></script><script src="app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script><script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script><script src="task-library.js"></script><script src="corpus.js"></script><script src="storage.js"></script><script src="cloud.js"></script><script src="parser.js"></script><script src="generator.js"></script><script src="vocab-data.js"></script><script src="speaking.js"></script><script src="app.js"></script>
 </body>
 </html>
