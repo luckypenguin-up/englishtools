@@ -1,4 +1,4 @@
-const CACHE = 'lingualoop-v9';
+const CACHE = 'lingualoop-v10';
 const LOCAL = ['./', './index.html', './styles.css', './task-library.js', './corpus.js', './storage.js', './cloud.js', './parser.js', './generator.js', './vocab-data.js', './speaking.js', './app.js', './manifest.json'];
 const OPTIONAL = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js'];
 self.addEventListener('install', event => event.waitUntil((async () => {

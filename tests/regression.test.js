@@ -5,11 +5,16 @@ const vm = require('node:vm');
 const crypto = require('node:crypto').webcrypto;
 const storageCalls = [];
 let storageFailure = null;
+let databaseFailure = null;
 let userDataRow = null;
+let authUser = { id: 'test-user-uid', email: 'test@example.invalid' };
 const cloudClient = {
-  auth: { getSession: async () => ({ data: { session: { user: { id: 'test-user-uid', email: 'test@example.invalid' } } }, error: null }) },
+  auth: {
+    getSession: async () => ({ data: { session: authUser ? { user: { id: 'cached-session-user' } } : null }, error: null }),
+    getUser: async () => ({ data: { user: authUser }, error: null })
+  },
   storage: { from: bucket => ({ upload: async (path, file, options) => { storageCalls.push({ bucket, path, fileName: file.name, options }); return storageFailure ? { error: storageFailure } : { data: { path }, error: null }; } }) },
-  from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: userDataRow, error: null }), upsert: async row => { userDataRow = row; return { error: null }; } })
+  from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: userDataRow, error: null }), upsert: async row => { if (databaseFailure) return { error: databaseFailure }; userDataRow = row; return { error: null }; } })
 };
 
 const context = vm.createContext({
@@ -110,18 +115,28 @@ test('识别重复 Excel 行，并把无法明确匹配的旧任务放入人工�
   assert.equal(result.changes.review[0].candidateIds[0].id, 'previous-task-id');
 });
 
-test('Storage 上传使用 learning-files、登录 UID 路径，并保留原始权限错误', async () => {
+test('Storage 上传使用有效登录 UID、安全文件名和 learning-files，并保留原始错误', async () => {
   storageFailure = null;
-  const uploaded = await Cloud.uploadFile({ name: 'small-sample.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 128 });
+  const uploaded = await Cloud.uploadFile({ name: '../课程/学习计划.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 128 });
   assert.equal(Cloud.diagnostics().project, 'nmshvtctnwhqdwcofscm.supabase.co');
   assert.equal(Cloud.diagnostics().bucket, 'learning-files');
   assert.equal(storageCalls.at(-1).bucket, 'learning-files');
-  assert.match(uploaded.path, /^test-user-uid\/[0-9a-f-]+\.docx$/);
+  assert.match(uploaded.path, /^test-user-uid\/_课程_学习计划-[0-9a-f-]{36}\.docx$/);
+  assert.equal(uploaded.path.split('/').length, 2);
+  assert.equal(uploaded.path.includes('..'), false);
   assert.equal(storageCalls.at(-1).options.upsert, false);
+  assert.equal(storageCalls.at(-1).options.cacheControl, '3600');
   const sourceId = Store.fileId('material', 'small-sample.docx'), versionId = 'small-sample-version';
   Store.saveMaterialFile(fakeFile('small-sample.docx'), sourceId, uploaded.path, 'small-docx-hash', Corpus.parseText('# Sample\nThis is a tiny sample document.', sourceId, versionId, 'small-sample.docx'), versionId);
   assert.equal(await Cloud.push(), true);
+  assert.equal(userDataRow.user_id, 'test-user-uid');
   assert.equal(userDataRow.data.files.find(file => file.id === sourceId).versions[0].storagePath, uploaded.path);
+
+  const storageCallCount = storageCalls.length;
+  authUser = null;
+  await assert.rejects(Cloud.uploadFile(fakeFile('no-session.docx')), /请先登录后上传云端文件/);
+  assert.equal(storageCalls.length, storageCallCount);
+  authUser = { id: 'test-user-uid', email: 'test@example.invalid' };
 
   storageFailure = Object.assign(new Error('new row violates row-level security policy'), { name: 'StorageApiError', statusCode: '403', error: 'Unauthorized' });
   await assert.rejects(Cloud.uploadFile({ name: 'small-sample.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 128 }), error => {
@@ -134,6 +149,29 @@ test('Storage 上传使用 learning-files、登录 UID 路径，并保留原始�
     return true;
   });
   storageFailure = null;
+
+  storageFailure = Object.assign(new Error('Bucket not found'), { name: 'StorageApiError', statusCode: '404', error: 'NoSuchBucket' });
+  await assert.rejects(Cloud.uploadFile(fakeFile('small-sample.docx')), error => {
+    const diagnostic = JSON.parse(Cloud.describeError(error));
+    assert.equal(diagnostic.statusCode, '404');
+    assert.equal(diagnostic.errorCode, 'NoSuchBucket');
+    assert.match(diagnostic.message, /Bucket not found/);
+    assert.match(diagnostic.path, /^test-user-uid\//);
+    return true;
+  });
+  storageFailure = null;
+
+  databaseFailure = Object.assign(new Error('user_data write rejected'), { code: '42501', status: 403 });
+  await assert.rejects(Cloud.push(), error => {
+    const diagnostic = JSON.parse(Cloud.describeError(error));
+    assert.equal(diagnostic.step, 'upsert public.user_data');
+    assert.equal(diagnostic.userId, 'test-user-uid');
+    assert.equal(diagnostic.statusCode, 403);
+    assert.equal(diagnostic.errorCode, '42501');
+    assert.match(diagnostic.message, /user_data write rejected/);
+    return true;
+  });
+  databaseFailure = null;
 });
 
 test('追加 Word 语料只新增版本和索引，不移除其他文件内容', () => {

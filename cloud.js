@@ -5,11 +5,30 @@ const Cloud = (() => {
   const client = window.supabase?.createClient(SUPABASE_URL, KEY);
   const bucket = 'learning-files';
   let pushQueue = Promise.resolve();
+  const safeFileName = name => {
+    const normalized = String(name || 'learning-file').normalize('NFKC')
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .replace(/[\\/:*?"<>|#%]/g, '_')
+      .replace(/\s+/g, ' ').trim()
+      .replace(/^\.+/, '').replace(/[. ]+$/, '').slice(0, 120);
+    return normalized || 'learning-file';
+  };
+  const withContext = (error, context) => {
+    const result = error instanceof Error ? error : new Error(String(error || 'Supabase request failed'));
+    result.uploadContext = { ...result.uploadContext, ...context };
+    return result;
+  };
   const session = async () => {
     if (!client) return null;
     const { data, error } = await client.auth.getSession();
     if (error) throw error;
     return data.session || null;
+  };
+  const currentUser = async () => {
+    if (!client) throw clientError();
+    const { data, error } = await client.auth.getUser();
+    if (error) throw error;
+    return data?.user || null;
   };
   const clientError = () => new Error('Supabase 客户端尚未加载，请联网后刷新页面');
   const describeError = error => {
@@ -30,23 +49,23 @@ const Cloud = (() => {
   const passwordSignup = (email, password) => client ? client.auth.signUp({ email, password }) : Promise.resolve({ error: clientError() });
   const signOut = () => client ? client.auth.signOut() : Promise.resolve({ error: clientError() });
   const uploadFile = async file => {
-    let current;
-    try { current = await session(); }
-    catch (error) { error.uploadContext = { step: 'read authenticated session', project: PROJECT_HOST, bucket }; throw error; }
-    if (!current) {
-      const error = new Error('请先登录后上传云端文件');
-      error.uploadContext = { step: 'check authenticated session', project: PROJECT_HOST, bucket, userId: '' };
-      throw error;
-    }
-    const extension = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    let user;
+    try { user = await currentUser(); }
+    catch (error) { throw withContext(error, { step: 'get authenticated user', project: PROJECT_HOST, bucket }); }
+    if (!user?.id) throw withContext(new Error('请先登录后上传云端文件'), { step: 'check authenticated user', project: PROJECT_HOST, bucket });
+    const originalName = safeFileName(file?.name);
+    const dot = originalName.lastIndexOf('.');
+    const extension = dot > 0 ? originalName.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) : '';
+    const stem = (dot > 0 ? originalName.slice(0, dot) : originalName).slice(0, 70) || 'learning-file';
     const fileId = crypto.randomUUID();
-    const path = `${current.user.id}/${fileId}.${extension}`;
-    const uploadContext = { step: 'storage upload', project: PROJECT_HOST, bucket, path, userId: current.user.id };
+    const fileName = `${stem}-${fileId}${extension ? `.${extension}` : ''}`;
+    const path = `${user.id}/${fileName}`;
+    const uploadContext = { step: 'storage upload', project: PROJECT_HOST, bucket, path, userId: user.id };
     let result;
-    try { result = await client.storage.from(bucket).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false }); }
-    catch (error) { error.uploadContext = uploadContext; throw error; }
-    if (result.error) { result.error.uploadContext = uploadContext; throw result.error; }
-    return { id: `file-${fileId}`, path: result.data?.path || path, name: file.name, size: file.size, type: file.type || 'application/octet-stream', savedAt: Date.now(), ownerId: current.user.id };
+    try { result = await client.storage.from(bucket).upload(path, file, { contentType: file.type || 'application/octet-stream', cacheControl: '3600', upsert: false }); }
+    catch (error) { throw withContext(error, uploadContext); }
+    if (result.error) throw withContext(result.error, uploadContext);
+    return { id: `file-${fileId}`, path: result.data?.path || path, name: file?.name || originalName, size: file?.size || 0, type: file?.type || 'application/octet-stream', savedAt: Date.now(), ownerId: user.id };
   };
   const fileUrl = async path => {
     const { data, error } = await client.storage.from(bucket).createSignedUrl(path, 3600);
@@ -54,8 +73,8 @@ const Cloud = (() => {
     return data.signedUrl;
   };
   const pull = async () => {
-    const current = await session(); if (!current) return null;
-    const { data, error } = await client.from('user_data').select('data').eq('user_id', current.user.id).maybeSingle();
+    const user = await currentUser(); if (!user?.id) return null;
+    const { data, error } = await client.from('user_data').select('data').eq('user_id', user.id).maybeSingle();
     if (error) throw error;
     return data?.data || null;
   };
@@ -148,10 +167,16 @@ const Cloud = (() => {
   const sync = async () => { const remote = await pull(); if (remote) merge(remote); await push(); return Boolean(remote); };
   const push = () => {
     pushQueue = pushQueue.catch(() => {}).then(async () => {
-      const current = await session(); if (!current) return false;
-      const remote = await pull(); if (remote) merge(remote);
-      const { error } = await client.from('user_data').upsert({ user_id: current.user.id, data: Store.read(), updated_at: new Date().toISOString() });
-      if (error) throw error;
+      let user;
+      try { user = await currentUser(); }
+      catch (error) { throw withContext(error, { step: 'get authenticated user for user_data sync', project: PROJECT_HOST }); }
+      if (!user?.id) return false;
+      let remote;
+      try { remote = await pull(); }
+      catch (error) { throw withContext(error, { step: 'read public.user_data before sync', project: PROJECT_HOST, userId: user.id }); }
+      if (remote) merge(remote);
+      const { error } = await client.from('user_data').upsert({ user_id: user.id, data: Store.read(), updated_at: new Date().toISOString() });
+      if (error) throw withContext(error, { step: 'upsert public.user_data', project: PROJECT_HOST, userId: user.id });
       return true;
     });
     return pushQueue;

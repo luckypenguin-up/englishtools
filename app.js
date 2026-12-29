@@ -27,7 +27,7 @@
   const categoryFromFileName = name => { const n = name.toLowerCase(); if (/part\s*[123]|口语|语料|speaking/.test(n)) return 'speaking'; if (/听力|听写|listening|dictation/.test(n)) return 'listening'; if (/阅读|reading|passage/.test(n)) return 'reading'; if (/写作|作文|writing|task\s*[12]/.test(n)) return 'writing'; if (/单词|词汇|word|vocabulary|list\s*\d/.test(n)) return 'vocabulary'; if (/复盘|总结|review/.test(n)) return 'review'; return ''; };
   $('#file-input').onchange = async event => { const file = event.target.files?.[0]; if (!file) return; const status = $('#file-status'); status.textContent = `正在读取 ${file.name}…`; try { const result = await extractFile(file); $('#source-input').value = result.text.trim(); const importedPlans = result.plans?.length ? Store.importPlans(result.plans) : 0; const category = categoryFromFileName(file.name); if (category && result.text.trim()) { const parsed = Parser.parse(result.text); Store.saveCategoryMaterial(category, { name: file.name, text: result.text, sections: extractSections(result.text), words: parsed.words.length, savedAt: Date.now() }); if (category === 'vocabulary' && parsed.words.length) Store.importWords(parsed.words, `${categoryNames?.[category] || category}：${file.name}`); } status.textContent = importedPlans ? `已读取 ${file.name}，按日期导入 ${importedPlans} 项学习任务。` : category ? `已读取 ${file.name}，已归入${({ speaking: '口语', listening: '听力', reading: '阅读', writing: '写作', vocabulary: '词汇', review: '复盘' })[category]}训练。` : `已读取 ${file.name}，请点击“解析并保存”。`; toast(importedPlans ? `已导入 ${importedPlans} 项按日任务` : category ? `已归类到${({ speaking: '口语', listening: '听力', reading: '阅读', writing: '写作', vocabulary: '词汇', review: '复盘' })[category]}训练` : '文件读取成功'); renderPlan(); renderStats(); renderLinkedMaterials(); } catch (error) { status.textContent = '文件读取失败，请检查格式后重试。'; toast(error.message); } };
   $('#sample-btn').onclick = () => { $('#source-input').value = sample; toast('已填入示例资料'); };
-  $('#account-btn').onclick = openAccount; $('#account-close').onclick = () => $('#account-panel').classList.add('hidden'); const passwordAction = async type => { const email = $('#account-email').value.trim(); const password = $('#account-password').value; if (!email || !password) return toast('请输入邮箱和密码'); if (password.length < 6) return toast('密码至少需要 6 位'); const button = type === 'login' ? $('#account-login') : $('#account-signup'); button.disabled = true; button.textContent = '处理中…'; try { const result = type === 'login' ? await Cloud.passwordLogin(email, password) : await Cloud.passwordSignup(email, password); if (result.error) return toast(`操作失败：${result.error.message}`); if (type === 'signup' && !result.data.session) { $('#account-status').textContent = '注册成功。请使用相同邮箱和密码登录。'; return; } toast('登录成功，正在同步'); } catch (error) { toast(`登录请求失败：${error.message}`); } finally { button.disabled = false; button.textContent = type === 'login' ? '登录' : '注册'; } }; $('#account-login').onclick = () => passwordAction('login'); $('#account-signup').onclick = () => passwordAction('signup'); $('#account-logout').onclick = async () => { const result = await Cloud.signOut(); if (result?.error) return toast(`退出失败：${result.error.message}`); $('#account-panel').classList.add('hidden'); toast('已退出云端账号'); renderAccount(); }; Cloud.onAuth(async session => { await renderAccount(); if (session) { try { const hadRemote = await Cloud.sync(); renderStats(); renderPlan(); toast(hadRemote ? '云端数据已同步' : '已建立云端数据'); } catch (error) { toast(`云端同步失败：${error.message}`); } } }); window.addEventListener('store-change', () => Cloud.push().catch(error => { console.error('Cloud sync failed', error); $('#file-status')?.replaceChildren(document.createTextNode(`云端同步失败：${error.message}`)); }));
+  $('#account-btn').onclick = openAccount; $('#account-close').onclick = () => $('#account-panel').classList.add('hidden'); const passwordAction = async type => { const email = $('#account-email').value.trim(); const password = $('#account-password').value; if (!email || !password) return toast('请输入邮箱和密码'); if (password.length < 6) return toast('密码至少需要 6 位'); const button = type === 'login' ? $('#account-login') : $('#account-signup'); button.disabled = true; button.textContent = '处理中…'; try { const result = type === 'login' ? await Cloud.passwordLogin(email, password) : await Cloud.passwordSignup(email, password); if (result.error) return toast(`操作失败：${result.error.message}`); if (type === 'signup' && !result.data.session) { $('#account-status').textContent = '注册成功。请使用相同邮箱和密码登录。'; return; } toast('登录成功，正在同步'); } catch (error) { toast(`登录请求失败：${error.message}`); } finally { button.disabled = false; button.textContent = type === 'login' ? '登录' : '注册'; } }; $('#account-login').onclick = () => passwordAction('login'); $('#account-signup').onclick = () => passwordAction('signup'); $('#account-logout').onclick = async () => { const result = await Cloud.signOut(); if (result?.error) return toast(`退出失败：${result.error.message}`); $('#account-panel').classList.add('hidden'); toast('已退出云端账号'); renderAccount(); }; Cloud.onAuth(async session => { await renderAccount(); if (session) { try { const hadRemote = await Cloud.sync(); renderStats(); renderPlan(); toast(hadRemote ? '云端数据已同步' : '已建立云端数据'); } catch (error) { toast(`云端同步失败：${importErrorMessage(error, 'sync user_data')}`); } } }); window.addEventListener('store-change', () => Cloud.push().catch(error => { const diagnostic = Cloud.describeError(error); console.error('Cloud sync failed', { diagnostic }); $('#file-status')?.replaceChildren(document.createTextNode(`云端同步失败：${importErrorMessage(error, 'sync user_data')}。Supabase 原始诊断：${diagnostic}`)); }));
   $('#import-btn').onclick = () => { const text = $('#source-input').value.trim(); if (!text) return toast('请先粘贴学习资料'); const parsed = Parser.parse(text); if (!parsed.words.length) return toast('没有识别到可用英文内容'); Store.saveMaterial({ material: text, words: parsed.words, grammar: parsed.grammar }); $('#import-result').textContent = `解析完成：已提取 ${parsed.words.length} 个词汇、${parsed.grammar.length} 个语法句式。现在可以开始训练。`; $('#import-result').classList.remove('hidden'); toast('资料已安全保存到本机'); renderStats(); };
   $$('[data-nav]').forEach(b => b.onclick = () => nav(b.dataset.nav)); $$('[data-start]').forEach(b => b.onclick = () => start(b.dataset.start)); $$('[data-plan-category]').forEach(b => b.onclick = () => { planCategoryFilter = b.dataset.planCategory; nav('plan'); }); $('#review-btn').onclick = () => { const w = Store.read().wrong[0]; if (!w) return toast('目前没有待复习错题'); start(w.type === 'grammar' ? 'grammar' : w.type === 'meaning' ? 'meaning' : w.type === 'spelling' ? 'spelling' : 'flash'); }; $('#clear-data-btn').onclick = () => { if (confirm('确定清除本机浏览器保存的数据吗？已同步到云端的数据不会被删除。')) { Store.clear(); toast('本机数据已清除'); nav('home'); } };
   $('#plan-date').onchange = renderPlan; $('#plan-prev').onclick = () => { const d = new Date(`${$('#plan-date').value}T12:00:00`); d.setDate(d.getDate() - 1); $('#plan-date').value = dayKey(d); renderPlan(); }; $('#plan-next').onclick = () => { const d = new Date(`${$('#plan-date').value}T12:00:00`); d.setDate(d.getDate() + 1); $('#plan-date').value = dayKey(d); renderPlan(); }; $('#plan-form').onsubmit = e => { e.preventDefault(); const task = $('#plan-task').value.trim(); if (!task) return; Store.addPlan($('#plan-date').value, task); $('#plan-task').value = ''; toast('任务已保存'); renderPlan(); renderStats(); };
@@ -107,8 +107,9 @@
         data.speakingFiles = data.speakingFiles || {};
         data.speakingFiles[input.dataset.audioTopic] = { ...(data.speakingFiles[input.dataset.audioTopic] || {}), [input.dataset.audioKind]: record };
         Store.write(data);
-        toast('录音已上传'); renderSpeakingStudy();
-      } catch (error) { toast(`录音上传失败：${error.message}`); }
+        await pushCloudMetadata();
+        toast('录音和资料记录已保存到云端'); renderSpeakingStudy();
+      } catch (error) { toast(`录音云端保存失败：${importErrorMessage(error, 'upload audio')}`); }
     });
   }
   // Preserve original files alongside the parsed learning material.
@@ -160,12 +161,12 @@
     $$('[data-course-audio]').forEach(audio => audio.addEventListener('play', async () => {
       if (audio.src) return;
       try { audio.src = await Cloud.fileUrl(audio.dataset.courseAudio); await audio.play(); }
-      catch (error) { toast(`录音读取失败：${error.message}`); }
+      catch (error) { toast(`录音读取失败：${importErrorMessage(error, 'read cloud audio')}`); }
     }));
     $$('[data-cloud-download]').forEach(button => button.onclick = async () => {
       const tab = window.open('about:blank', '_blank');
       try { const url = await Cloud.fileUrl(button.dataset.cloudDownload); if (tab) tab.location.href = url; else window.location.href = url; }
-      catch (error) { tab?.close(); toast(`原文件打开失败：${error.message}`); }
+      catch (error) { tab?.close(); toast(`原文件打开失败：${importErrorMessage(error, 'create signed file URL')}`); }
     });
     $$('[data-read-section]').forEach(button => button.onclick = () => {
       const item = activeCorpusSections().find(section => section.id === button.dataset.readSection);
@@ -178,8 +179,8 @@
         const uploaded = await Cloud.uploadFile(file);
         const record = Store.saveUploadedAsset(file, { ...uploaded, kind: 'speaking-audio' });
         const data = Store.read(); data.speakingFiles = { ...(data.speakingFiles || {}), [`section:${input.dataset.sectionAudio}`]: record }; Store.write(data);
-        await Cloud.push(); toast('跟读录音已保存到云端'); renderPlan();
-      } catch (error) { toast(`录音上传失败：${error.message}`); }
+        await pushCloudMetadata(); toast('跟读录音已保存到云端'); renderPlan();
+      } catch (error) { toast(`录音云端保存失败：${importErrorMessage(error, 'upload audio')}`); }
     });
   }
   function renderSpeakingStudy() {
@@ -242,14 +243,44 @@
     catch (error) { error.uploadContext = { ...Cloud.diagnostics(), step: 'read authenticated session' }; throw error; }
     return signedIn ? Cloud.uploadFile(file) : null;
   }
+  async function pushCloudMetadata() {
+    const saved = await Cloud.push();
+    if (!saved) throw Object.assign(new Error('登录状态已失效，user_data 未同步'), { uploadContext: { step: 'upsert public.user_data', ...Cloud.diagnostics() } });
+    return true;
+  }
+  function importErrorMessage(error, stage = '') {
+    const step = String(error?.uploadContext?.step || stage).toLowerCase();
+    const message = String(error?.message || error || '').toLowerCase();
+    const status = Number(error?.statusCode || error?.status || error?.context?.status || 0);
+    if (/check authenticated user|not logged|请先登录/.test(step)) return '请先登录后上传云端文件';
+    if (status === 401 || /invalid.*(jwt|token)|session.*(expired|missing)/.test(message)) return '登录状态无效或已过期，请重新登录后重试';
+    if (/network|fetch|failed to fetch|load failed|timeout|网络/.test(message) || error instanceof TypeError && /upload|storage|signed|user_data|authenticated/.test(step)) return '网络请求失败，请检查网络后重试';
+    if (/get authenticated user|read authenticated session/.test(step)) return '无法确认当前登录账号，请重新登录后重试';
+    if (/read public\.user_data/.test(step)) return '无法读取 user_data 中的现有云端学习资料';
+    if (/upsert public\.user_data/.test(step)) return '云端文件已上传，但学习资料元数据写入 user_data 失败';
+    if (/storage upload|upload original|upload audio/.test(step) && (status === 403 || /row-level security|permission denied|not authorized|unauthorized/.test(message))) return 'Supabase Storage 权限拒绝了本次文件上传';
+    if (status === 403 || /row-level security|permission denied|not authorized|unauthorized/.test(message)) return 'Supabase 拒绝了本次请求，请查看原始诊断信息';
+    if (/parse excel|excel.*parse/.test(step)) return 'Excel 解析失败，请检查文件是否损坏或格式是否受支持';
+    if (/parse docx|word.*parse|docx.*parse/.test(step)) return 'Word 文档解析失败，请检查 DOCX 文件是否损坏';
+    if (/parse text/.test(step)) return '文本资料解析失败';
+    if (/storage upload|upload original|upload audio/.test(step)) return 'Supabase Storage 文件上传失败';
+    return error?.message || String(error || '操作失败');
+  }
+  const supabaseDiagnostic = error => error?.uploadContext || error?.statusCode || error?.status || error?.code
+    ? `Supabase 原始诊断：${Cloud.describeError(error)}` : '';
   async function processLibraryFile(file, categoryHint = '', statusNode = $('#file-status')) {
     if (!file) return;
     const ext = file.name.toLowerCase().split('.').pop();
     let stage = 'parse local file';
+    let uploaded = null, uploadError = null, localSaved = false;
+    const tryCloudUpload = async () => {
+      try { return await uploadForAccount(file); }
+      catch (error) { uploadError = error; return null; }
+    };
     statusNode.textContent = `正在解析 ${file.name}…`;
     try {
       const sourceId = Store.fileId(ext === 'xlsx' || ext === 'xls' ? 'spreadsheet' : 'material', file.name);
-      let uploaded = null, details = '';
+      let details = '';
       if (['mp3', 'wav', 'm4a'].includes(ext)) {
         stage = 'upload original audio to Supabase Storage';
         uploaded = await uploadForAccount(file);
@@ -257,66 +288,84 @@
         stage = 'save audio metadata';
         const audioRecord = Store.saveUploadedAsset(file, { ...uploaded, kind: 'audio' });
         const data = Store.read(); data.audioAssets = [...(data.audioAssets || []).filter(item => item.id !== audioRecord.id), audioRecord]; Store.write(data);
-        stage = 'upsert file metadata in user_data'; await Cloud.push(); details = '音频文件和资料记录已保存到云端。';
+        localSaved = true; stage = 'upsert file metadata in user_data';
+        await pushCloudMetadata();
+        details = '音频文件和资料记录已保存到云端。';
       } else if (ext === 'xlsx' || ext === 'xls') {
+        stage = 'upload original Excel to Supabase Storage';
+        uploaded = await tryCloudUpload();
+        stage = 'parse Excel workbook';
         const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
         const parsed = TaskLibrary.parseWorkbook(workbook);
         const hash = await TaskLibrary.contentHash(file);
         if (parsed.tasks.length) {
-          stage = 'upload original Excel to Supabase Storage';
-          uploaded = await uploadForAccount(file);
           stage = 'save Excel version and tasks';
           const result = Store.saveTaskWorkbook(file, sourceId, uploaded?.path || '', hash, parsed);
+          localSaved = true;
           details = `任务表 v${result.versionNumber}：新增 ${result.added.length}，修改 ${result.changed.length}，未变 ${result.unchanged.length}，缺失 ${result.missing.length}，重复行 ${result.duplicateCount}，待确认 ${result.review.length}。`;
         } else {
+          stage = 'parse Excel material';
           const text = workbook.SheetNames.map(name => `【${name}】\n${XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, raw: false, defval: '' }).map(row => row.join(' | ')).join('\n')}`).join('\n\n');
-          stage = 'upload original Excel to Supabase Storage';
-          uploaded = await uploadForAccount(file);
           const category = categoryHint || categoryFromFileName(file.name);
           const parsedContent = Parser.parse(text);
           const versionId = `material-version-${crypto.randomUUID()}`;
           const indexed = Corpus.parseSpreadsheet(workbook, sourceId, versionId, file.name);
           stage = 'save Excel file metadata and corpus index';
           const saved = Store.saveMaterialFile(file, sourceId, uploaded?.path || '', await TaskLibrary.contentHash(file), indexed, versionId);
+          localSaved = true;
           if (category) Store.saveCategoryMaterial(category, { id: sourceId, name: file.name, text, words: parsedContent.words.length, savedAt: Date.now(), cloudPath: uploaded?.path || '' });
           if (category === 'vocabulary' && parsedContent.words.length) Store.importWords(parsedContent.words, file.name);
           details = `已解析 ${parsedContent.words.length} 个词汇，索引 ${indexed.length} 行资料，版本 ${saved.version.versionNumber}。`;
         }
       } else if (ext === 'docx') {
+        stage = 'upload original DOCX to Supabase Storage';
+        uploaded = await tryCloudUpload();
+        stage = 'parse DOCX document';
         const versionId = `material-version-${crypto.randomUUID()}`;
         const sections = await Corpus.parseDocx(file, sourceId, versionId);
         const text = (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value;
         const hash = await TaskLibrary.contentHash(file);
-        stage = 'upload original DOCX to Supabase Storage';
-        uploaded = await uploadForAccount(file);
         stage = 'save DOCX version and corpus metadata';
         const saved = Store.saveMaterialFile(file, sourceId, uploaded?.path || '', hash, sections, versionId);
+        localSaved = true;
         const category = categoryHint || categoryFromFileName(file.name);
         const parsedContent = Parser.parse(text);
         if (category) Store.saveCategoryMaterial(category, { id: sourceId, name: file.name, text, sections: [], words: parsedContent.words.length, savedAt: Date.now(), cloudPath: uploaded?.path || '' });
         if (category === 'vocabulary' && parsedContent.words.length) Store.importWords(parsedContent.words, file.name);
         details = `${saved.changed ? '更新' : '重复内容'}：${sections.length} 段已索引，版本 ${saved.version.versionNumber}。`;
       } else if (ext === 'txt' || ext === 'md') {
-        const text = await file.text(), category = categoryHint || categoryFromFileName(file.name);
         stage = 'upload original text file to Supabase Storage';
-        uploaded = await uploadForAccount(file);
+        uploaded = await tryCloudUpload();
+        stage = 'parse text content';
+        const text = await file.text(), category = categoryHint || categoryFromFileName(file.name);
         const parsedContent = Parser.parse(text), versionId = `material-version-${crypto.randomUUID()}`;
         const indexed = Corpus.parseText(text, sourceId, versionId, file.name);
         stage = 'save text file metadata and corpus index';
         const saved = Store.saveMaterialFile(file, sourceId, uploaded?.path || '', await TaskLibrary.contentHash(file), indexed, versionId);
+        localSaved = true;
         if (category) Store.saveCategoryMaterial(category, { id: sourceId, name: file.name, text, sections: [], words: parsedContent.words.length, savedAt: Date.now(), cloudPath: uploaded?.path || '' });
         if (category === 'vocabulary' && parsedContent.words.length) Store.importWords(parsedContent.words, file.name);
         $('#source-input').value = text;
         details = `已解析 ${parsedContent.words.length} 个词汇、${parsedContent.grammar.length} 个语法句式，索引 ${indexed.length} 段，版本 ${saved.version.versionNumber}。`;
       } else throw new Error('支持 .xlsx、.xls、.docx、.txt 和 .md 文件');
-      if (uploaded) { stage = 'upsert file metadata in user_data'; await Cloud.push(); }
-      statusNode.textContent = `${details}${uploaded ? ' 原文件和数据已同步到云端。' : ' 当前保存在本机；登录账号后上传即可跨设备访问。'}`;
-      toast(details); renderStats(); renderPlan(); renderCategoryMaterial(); renderAssociationManager(); bindCourseAudio();
+      if (uploaded) {
+        stage = 'upsert file metadata in user_data';
+        await pushCloudMetadata();
+      }
+      const cloudStatus = uploaded ? '原文件和学习数据已同步到云端。' : uploadError
+        ? `已在本机解析保存，但没有同步到云端：${importErrorMessage(uploadError, stage)}。${supabaseDiagnostic(uploadError)}`
+        : '当前仅保存在本机；登录账号并联网后上传，才能在其他设备访问。';
+      statusNode.textContent = `${details} ${cloudStatus}`;
+      toast(uploadError ? '本机解析已完成，云端上传失败' : details); renderStats(); renderPlan(); renderCategoryMaterial(); renderAssociationManager(); bindCourseAudio();
     } catch (error) {
-      const diagnostic = error?.uploadContext || error?.statusCode || error?.status || error?.code ? `原始 Supabase 错误：${Cloud.describeError(error)}` : error.message;
-      const failure = `导入失败（${error?.uploadContext?.step || stage}）：${diagnostic}`;
+      const failedStage = error?.uploadContext?.step || stage;
+      const diagnostic = supabaseDiagnostic(error);
+      const localNote = localSaved ? '本机资料已保存。' : '';
+      const storageNote = uploaded ? '原文件已上传到 Storage；本次解析或 user_data 元数据保存未完整完成。' : '';
+      const earlierUploadFailure = uploadError ? `前序 Storage 上传也失败：${importErrorMessage(uploadError, 'storage upload')}。${supabaseDiagnostic(uploadError)} ` : '';
+      const failure = `导入失败（${failedStage}）：${importErrorMessage(error, failedStage)}。${localNote}${storageNote}${earlierUploadFailure}${diagnostic ? ` ${diagnostic}` : ''}`;
       statusNode.textContent = failure;
-      console.error('Learning file upload failed', { stage: error?.uploadContext?.step || stage, error });
+      console.error('Learning file import failed', { stage: failedStage, diagnostic: diagnostic || error?.message || String(error) });
       toast(failure);
     } finally { if (statusNode === $('#file-status')) $('#file-input').value = ''; }
   }
