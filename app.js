@@ -237,37 +237,46 @@
     $('#category-file-input').onchange = event => processLibraryFile(event.target.files?.[0], planCategoryFilter, $('#file-status'));
   }
   async function uploadForAccount(file) {
-    const signedIn = await Cloud.session();
+    let signedIn;
+    try { signedIn = await Cloud.session(); }
+    catch (error) { error.uploadContext = { ...Cloud.diagnostics(), step: 'read authenticated session' }; throw error; }
     return signedIn ? Cloud.uploadFile(file) : null;
   }
   async function processLibraryFile(file, categoryHint = '', statusNode = $('#file-status')) {
     if (!file) return;
     const ext = file.name.toLowerCase().split('.').pop();
+    let stage = 'parse local file';
     statusNode.textContent = `正在解析 ${file.name}…`;
     try {
       const sourceId = Store.fileId(ext === 'xlsx' || ext === 'xls' ? 'spreadsheet' : 'material', file.name);
       let uploaded = null, details = '';
       if (['mp3', 'wav', 'm4a'].includes(ext)) {
+        stage = 'upload original audio to Supabase Storage';
         uploaded = await uploadForAccount(file);
         if (!uploaded) throw new Error('请先登录账号，再把音频保存到云端');
+        stage = 'save audio metadata';
         const audioRecord = Store.saveUploadedAsset(file, { ...uploaded, kind: 'audio' });
         const data = Store.read(); data.audioAssets = [...(data.audioAssets || []).filter(item => item.id !== audioRecord.id), audioRecord]; Store.write(data);
-        await Cloud.push(); details = '音频文件和资料记录已保存到云端。';
+        stage = 'upsert file metadata in user_data'; await Cloud.push(); details = '音频文件和资料记录已保存到云端。';
       } else if (ext === 'xlsx' || ext === 'xls') {
         const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
         const parsed = TaskLibrary.parseWorkbook(workbook);
         const hash = await TaskLibrary.contentHash(file);
         if (parsed.tasks.length) {
+          stage = 'upload original Excel to Supabase Storage';
           uploaded = await uploadForAccount(file);
+          stage = 'save Excel version and tasks';
           const result = Store.saveTaskWorkbook(file, sourceId, uploaded?.path || '', hash, parsed);
           details = `任务表 v${result.versionNumber}：新增 ${result.added.length}，修改 ${result.changed.length}，未变 ${result.unchanged.length}，缺失 ${result.missing.length}，重复行 ${result.duplicateCount}，待确认 ${result.review.length}。`;
         } else {
           const text = workbook.SheetNames.map(name => `【${name}】\n${XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, raw: false, defval: '' }).map(row => row.join(' | ')).join('\n')}`).join('\n\n');
+          stage = 'upload original Excel to Supabase Storage';
           uploaded = await uploadForAccount(file);
           const category = categoryHint || categoryFromFileName(file.name);
           const parsedContent = Parser.parse(text);
           const versionId = `material-version-${crypto.randomUUID()}`;
           const indexed = Corpus.parseSpreadsheet(workbook, sourceId, versionId, file.name);
+          stage = 'save Excel file metadata and corpus index';
           const saved = Store.saveMaterialFile(file, sourceId, uploaded?.path || '', await TaskLibrary.contentHash(file), indexed, versionId);
           if (category) Store.saveCategoryMaterial(category, { id: sourceId, name: file.name, text, words: parsedContent.words.length, savedAt: Date.now(), cloudPath: uploaded?.path || '' });
           if (category === 'vocabulary' && parsedContent.words.length) Store.importWords(parsedContent.words, file.name);
@@ -278,7 +287,9 @@
         const sections = await Corpus.parseDocx(file, sourceId, versionId);
         const text = (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value;
         const hash = await TaskLibrary.contentHash(file);
+        stage = 'upload original DOCX to Supabase Storage';
         uploaded = await uploadForAccount(file);
+        stage = 'save DOCX version and corpus metadata';
         const saved = Store.saveMaterialFile(file, sourceId, uploaded?.path || '', hash, sections, versionId);
         const category = categoryHint || categoryFromFileName(file.name);
         const parsedContent = Parser.parse(text);
@@ -287,21 +298,26 @@
         details = `${saved.changed ? '更新' : '重复内容'}：${sections.length} 段已索引，版本 ${saved.version.versionNumber}。`;
       } else if (ext === 'txt' || ext === 'md') {
         const text = await file.text(), category = categoryHint || categoryFromFileName(file.name);
+        stage = 'upload original text file to Supabase Storage';
         uploaded = await uploadForAccount(file);
         const parsedContent = Parser.parse(text), versionId = `material-version-${crypto.randomUUID()}`;
         const indexed = Corpus.parseText(text, sourceId, versionId, file.name);
+        stage = 'save text file metadata and corpus index';
         const saved = Store.saveMaterialFile(file, sourceId, uploaded?.path || '', await TaskLibrary.contentHash(file), indexed, versionId);
         if (category) Store.saveCategoryMaterial(category, { id: sourceId, name: file.name, text, sections: [], words: parsedContent.words.length, savedAt: Date.now(), cloudPath: uploaded?.path || '' });
         if (category === 'vocabulary' && parsedContent.words.length) Store.importWords(parsedContent.words, file.name);
         $('#source-input').value = text;
         details = `已解析 ${parsedContent.words.length} 个词汇、${parsedContent.grammar.length} 个语法句式，索引 ${indexed.length} 段，版本 ${saved.version.versionNumber}。`;
       } else throw new Error('支持 .xlsx、.xls、.docx、.txt 和 .md 文件');
-      if (uploaded) await Cloud.push();
+      if (uploaded) { stage = 'upsert file metadata in user_data'; await Cloud.push(); }
       statusNode.textContent = `${details}${uploaded ? ' 原文件和数据已同步到云端。' : ' 当前保存在本机；登录账号后上传即可跨设备访问。'}`;
       toast(details); renderStats(); renderPlan(); renderCategoryMaterial(); renderAssociationManager(); bindCourseAudio();
     } catch (error) {
-      statusNode.textContent = `导入失败：${error.message}`;
-      toast(`导入失败：${error.message}`);
+      const diagnostic = error?.uploadContext || error?.statusCode || error?.status || error?.code ? `原始 Supabase 错误：${Cloud.describeError(error)}` : error.message;
+      const failure = `导入失败（${error?.uploadContext?.step || stage}）：${diagnostic}`;
+      statusNode.textContent = failure;
+      console.error('Learning file upload failed', { stage: error?.uploadContext?.step || stage, error });
+      toast(failure);
     } finally { if (statusNode === $('#file-status')) $('#file-input').value = ''; }
   }
   $('#file-input').onchange = event => processLibraryFile(event.target.files?.[0]);

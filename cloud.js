@@ -1,7 +1,8 @@
 const Cloud = (() => {
-  const URL = 'https://nmshvtctnwhqdwcofscm.supabase.co';
+  const SUPABASE_URL = 'https://nmshvtctnwhqdwcofscm.supabase.co';
+  const PROJECT_HOST = 'nmshvtctnwhqdwcofscm.supabase.co';
   const KEY = 'sb_publishable_7ziKE3H0t-J5kPq9JBtZgw_bpCEvlz-';
-  const client = window.supabase?.createClient(URL, KEY);
+  const client = window.supabase?.createClient(SUPABASE_URL, KEY);
   const bucket = 'learning-files';
   let pushQueue = Promise.resolve();
   const session = async () => {
@@ -11,21 +12,41 @@ const Cloud = (() => {
     return data.session || null;
   };
   const clientError = () => new Error('Supabase 客户端尚未加载，请联网后刷新页面');
+  const describeError = error => {
+    const details = {
+      step: error?.uploadContext?.step || 'Supabase request',
+      project: error?.uploadContext?.project || PROJECT_HOST,
+      bucket: error?.uploadContext?.bucket || '',
+      path: error?.uploadContext?.path || '',
+      userId: error?.uploadContext?.userId || '',
+      statusCode: error?.statusCode || error?.status || error?.context?.status || '',
+      errorCode: error?.error?.code || error?.error || error?.code || error?.name || '',
+      message: error?.message || String(error),
+      details: error?.details || error?.hint || ''
+    };
+    return JSON.stringify(details);
+  };
   const passwordLogin = (email, password) => client ? client.auth.signInWithPassword({ email, password }) : Promise.resolve({ error: clientError() });
   const passwordSignup = (email, password) => client ? client.auth.signUp({ email, password }) : Promise.resolve({ error: clientError() });
   const signOut = () => client ? client.auth.signOut() : Promise.resolve({ error: clientError() });
   const uploadFile = async file => {
-    const current = await session();
-    if (!current) throw new Error('请先登录后上传云端文件');
+    let current;
+    try { current = await session(); }
+    catch (error) { error.uploadContext = { step: 'read authenticated session', project: PROJECT_HOST, bucket }; throw error; }
+    if (!current) {
+      const error = new Error('请先登录后上传云端文件');
+      error.uploadContext = { step: 'check authenticated session', project: PROJECT_HOST, bucket, userId: '' };
+      throw error;
+    }
     const extension = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
     const fileId = crypto.randomUUID();
     const path = `${current.user.id}/${fileId}.${extension}`;
-    const { error } = await client.storage.from(bucket).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
-    if (error) {
-      if (/bucket.*not found|not found.*bucket/i.test(error.message || '')) throw new Error(`Supabase Storage 中找不到 ${bucket} bucket，原文件没有上传`);
-      throw error;
-    }
-    return { id: `file-${fileId}`, path, name: file.name, size: file.size, type: file.type || 'application/octet-stream', savedAt: Date.now(), ownerId: current.user.id };
+    const uploadContext = { step: 'storage upload', project: PROJECT_HOST, bucket, path, userId: current.user.id };
+    let result;
+    try { result = await client.storage.from(bucket).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false }); }
+    catch (error) { error.uploadContext = uploadContext; throw error; }
+    if (result.error) { result.error.uploadContext = uploadContext; throw result.error; }
+    return { id: `file-${fileId}`, path: result.data?.path || path, name: file.name, size: file.size, type: file.type || 'application/octet-stream', savedAt: Date.now(), ownerId: current.user.id };
   };
   const fileUrl = async path => {
     const { data, error } = await client.storage.from(bucket).createSignedUrl(path, 3600);
@@ -136,5 +157,5 @@ const Cloud = (() => {
     return pushQueue;
   };
   const onAuth = callback => client?.auth.onAuthStateChange((_event, current) => callback(current));
-  return { client, session, passwordLogin, passwordSignup, signOut, pull, push, sync, onAuth, uploadFile, fileUrl, merge };
+  return { client, session, passwordLogin, passwordSignup, signOut, pull, push, sync, onAuth, uploadFile, fileUrl, merge, describeError, diagnostics: () => ({ project: PROJECT_HOST, bucket }) };
 })();

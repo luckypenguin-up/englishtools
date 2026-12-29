@@ -3,6 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const crypto = require('node:crypto').webcrypto;
+const storageCalls = [];
+let storageFailure = null;
+let userDataRow = null;
+const cloudClient = {
+  auth: { getSession: async () => ({ data: { session: { user: { id: 'test-user-uid', email: 'test@example.invalid' } } }, error: null }) },
+  storage: { from: bucket => ({ upload: async (path, file, options) => { storageCalls.push({ bucket, path, fileName: file.name, options }); return storageFailure ? { error: storageFailure } : { data: { path }, error: null }; } }) },
+  from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: userDataRow, error: null }), upsert: async row => { userDataRow = row; return { error: null }; } })
+};
 
 const context = vm.createContext({
   crypto,
@@ -25,7 +33,7 @@ const context = vm.createContext({
     return { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
   })(),
   CustomEvent: class CustomEvent { constructor(type) { this.type = type; } },
-  window: { dispatchEvent() {}, XLSX: { utils: { sheet_to_json: sheet => sheet.rows } }, supabase: { createClient: () => ({}) } },
+  window: { dispatchEvent() {}, XLSX: { utils: { sheet_to_json: sheet => sheet.rows } }, supabase: { createClient: () => cloudClient } },
   XLSX: { utils: { sheet_to_json: sheet => sheet.rows } }
 });
 for (const file of ['task-library.js', 'corpus.js', 'storage.js', 'cloud.js']) vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
@@ -102,13 +110,39 @@ test('识别重复 Excel 行，并把无法明确匹配的旧任务放入人工�
   assert.equal(result.changes.review[0].candidateIds[0].id, 'previous-task-id');
 });
 
+test('Storage 上传使用 learning-files、登录 UID 路径，并保留原始权限错误', async () => {
+  storageFailure = null;
+  const uploaded = await Cloud.uploadFile({ name: 'small-sample.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 128 });
+  assert.equal(Cloud.diagnostics().project, 'nmshvtctnwhqdwcofscm.supabase.co');
+  assert.equal(Cloud.diagnostics().bucket, 'learning-files');
+  assert.equal(storageCalls.at(-1).bucket, 'learning-files');
+  assert.match(uploaded.path, /^test-user-uid\/[0-9a-f-]+\.docx$/);
+  assert.equal(storageCalls.at(-1).options.upsert, false);
+  const sourceId = Store.fileId('material', 'small-sample.docx'), versionId = 'small-sample-version';
+  Store.saveMaterialFile(fakeFile('small-sample.docx'), sourceId, uploaded.path, 'small-docx-hash', Corpus.parseText('# Sample\nThis is a tiny sample document.', sourceId, versionId, 'small-sample.docx'), versionId);
+  assert.equal(await Cloud.push(), true);
+  assert.equal(userDataRow.data.files.find(file => file.id === sourceId).versions[0].storagePath, uploaded.path);
+
+  storageFailure = Object.assign(new Error('new row violates row-level security policy'), { name: 'StorageApiError', statusCode: '403', error: 'Unauthorized' });
+  await assert.rejects(Cloud.uploadFile({ name: 'small-sample.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 128 }), error => {
+    const diagnostic = JSON.parse(Cloud.describeError(error));
+    assert.equal(diagnostic.statusCode, '403');
+    assert.equal(diagnostic.errorCode, 'Unauthorized');
+    assert.match(diagnostic.message, /row-level security policy/);
+    assert.equal(diagnostic.bucket, 'learning-files');
+    assert.match(diagnostic.path, /^test-user-uid\//);
+    return true;
+  });
+  storageFailure = null;
+});
+
 test('追加 Word 语料只新增版本和索引，不移除其他文件内容', () => {
   const before = Store.read().materialSections.filter(section => section.active !== false).length;
   const saved = saveWord('vegetables-supplement.docx', '# Vegetables\nFresh produce is easy to add to everyday meals.');
   const sections = Store.read().materialSections.filter(section => section.active !== false);
   assert.equal(saved.changed, true);
   assert.ok(sections.length > before);
-  assert.equal(Store.read().files.filter(file => file.kind === 'material').length, 4);
+  assert.ok(Store.read().files.some(file => file.id === Store.fileId('material', 'vegetables-supplement.docx')));
   const task = Store.read().plans.find(item => item.currentContent?.includes('Vegetables')) || Store.read().plans.find(item => item.task.includes('Vegetables'));
   assert.ok(Corpus.matchTask(task, sections, Store.read().taskMaterialLinks).some(match => match.section.sourceFileName === 'vegetables-supplement.docx'));
 });
